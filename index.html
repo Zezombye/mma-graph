@@ -1,0 +1,450 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MMA fight graph</title>
+<style>
+:root {
+  color-scheme: light dark;
+  --bg: light-dark(#f6f5f3, #141416);
+  --panel: light-dark(#ffffff, #1d1d21);
+  --text: light-dark(#1f1d1a, #e8e6e3);
+  --muted: light-dark(#6f6a64, #9c968f);
+  --line: light-dark(#dedad5, #33333a);
+  --red: light-dark(#c62222, #ff7b72);
+  --blue: light-dark(#1f55d6, #6cb0ff);
+  --warn: light-dark(#a16207, #facc15);
+}
+* { box-sizing: border-box; }
+html { scroll-padding-top: 150px; }
+body { margin: 0; font: 15px/1.45 system-ui, "Segoe UI", sans-serif; background: var(--bg); color: var(--text); }
+[v-cloak] { display: none; }
+b.red { color: var(--red); }
+b.blue { color: var(--blue); }
+
+#fatal { position: fixed; inset: 0; z-index: 1000; overflow: auto; padding: 32px; background: #7f1d1d; color: #fff; font: 14px/1.5 ui-monospace, Consolas, monospace; white-space: pre-wrap; }
+#fatal h1 { font: 700 22px system-ui, sans-serif; margin: 0 0 16px; }
+
+header.bar { position: sticky; top: 0; z-index: 10; background: var(--panel); border-bottom: 1px solid var(--line); padding: 10px 20px 8px; }
+.bar-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; max-width: 1100px; margin: 0 auto 6px; }
+.bar h1 { font-size: 18px; margin: 0; }
+.stats { color: var(--muted); font-size: 13px; }
+.bar input[type=search] { flex: 1 1 260px; max-width: 420px; padding: 6px 10px; font: inherit; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--text); }
+.bar label { font-size: 13px; white-space: nowrap; cursor: pointer; user-select: none; }
+.bar button { font: inherit; font-size: 13px; padding: 3px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--text); cursor: pointer; }
+.sep { width: 1px; height: 18px; background: var(--line); }
+nav.stages a { font-size: 13px; text-decoration: none; color: var(--text); padding: 2px 10px; border-radius: 999px; border: 1px solid var(--c); background: color-mix(in srgb, var(--c) 14%, var(--panel)); }
+nav.stages a small { color: var(--muted); }
+
+main { max-width: 1100px; margin: 0 auto; padding: 0 20px 80px; }
+section.stage { margin-top: 22px; padding: 14px 18px 18px; border-top: 5px solid var(--c); border-radius: 0 0 8px 8px; background: color-mix(in srgb, var(--c) 9%, var(--bg)); }
+section.stage h2 { margin: 0; font-size: 22px; }
+section.stage h2 small, .group h3 small { font-weight: 400; font-size: 13px; color: var(--muted); }
+.stage-desc { margin: 2px 0 10px; color: var(--muted); }
+.group h3 { margin: 18px 0 6px; font-size: 14px; text-transform: uppercase; letter-spacing: .04em; color: color-mix(in srgb, var(--c) 70%, var(--text)); }
+.empty { color: var(--muted); font-style: italic; }
+
+.node { margin: 5px 0; padding: 6px 10px 7px; background: var(--panel); border: 1px solid var(--line); border-left: 4px solid color-mix(in srgb, var(--c) 75%, var(--panel)); border-radius: 5px; }
+.children { margin: 6px 0 0 14px; }
+.children .node { background: color-mix(in srgb, var(--c) 5%, var(--panel)); border-left-width: 3px; }
+.head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; cursor: pointer; }
+.name { font-weight: 650; }
+.kind { width: 10px; height: 10px; flex: none; align-self: center; background: var(--c); }
+.kind.k-action { clip-path: polygon(0 0, 100% 50%, 0 100%); }
+.kind.k-terminal { clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); }
+.tier { font-size: 11px; font-weight: 700; padding: 0 5px; border-radius: 4px; border: 1px solid var(--line); color: var(--muted); }
+.tier.t1 { background: color-mix(in srgb, var(--c) 30%, var(--panel)); color: var(--text); border-color: transparent; }
+.tag { font-size: 11px; padding: 0 5px; border-radius: 4px; border: 1px solid var(--line); color: var(--muted); }
+.tag.warn { color: var(--warn); border-color: var(--warn); }
+.aka { font-size: 13px; color: var(--muted); font-style: italic; }
+.desc { margin-top: 1px; }
+.dim > .head, .dim > .desc { opacity: .45; }
+.more { margin-top: 6px; padding-top: 6px; border-top: 1px dashed var(--line); font-size: 13px; }
+.more .legal { color: var(--warn); margin-bottom: 4px; }
+.more .details { margin-bottom: 8px; font-size: 14px; }
+.details .voice { margin: 0 0 4px; color: var(--muted); font-size: 12px; }
+.details h4 { margin: 8px 0 2px; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+.details h4 b { text-transform: none; letter-spacing: 0; font-size: 13px; }
+.details ol, .details ul { margin: 0; padding-left: 22px; }
+.details li { margin: 2px 0; }
+.details .safety { margin: 8px 0 0; color: var(--warn); }
+.tag.how { color: color-mix(in srgb, var(--c) 70%, var(--text)); border-color: color-mix(in srgb, var(--c) 55%, var(--panel)); }
+.more .meta { display: flex; flex-wrap: wrap; gap: 4px 16px; color: var(--muted); }
+.more a { color: var(--blue); }
+.legend { font-size: 12px; color: var(--muted); display: flex; align-items: center; gap: 5px; }
+.legend .kind { background: var(--muted); }
+</style>
+</head>
+<body>
+<div id="app" v-cloak></div>
+
+<!-- Loader + validation. Kept free of DOM dependencies (apart from the error overlay) so it can also be run under Node. -->
+<script id="model">
+"use strict";
+(function (root) {
+  const POSTURES = ["stand", "crouch", "kneel", "quad", "sit", "supine", "side", "prone", "invert", "air"];
+  const FACINGS = ["front", "behind", "ahead", "flank", "flanked", "ns", "beside"];
+  const CONTACTS = ["out", "kick", "punch", "clinch", "attached", "apart"];
+  const REVERSE_FACING = { front: "front", behind: "ahead", ahead: "behind", flank: "flanked", flanked: "flank", ns: "ns", beside: "beside" };
+  const KINDS = ["position", "action", "terminal"];
+  const NODE_KEYS = ["id", "name", "aliases", "stage", "group", "kind", "tier", "pose", "desc", "symmetric", "same", "legal"];
+  // Extended description of a node (data/details-*.js). Lists are written in the second person: "you" is the node's {S}, "they" is {O};
+  // in "other" it is the reverse. steps = ordered how-to, keys = what makes it work (for a position: what {S} wants),
+  // other = the other fighter's side, mistakes = common errors and their cost, safety = a training warning.
+  const DETAIL_LISTS = ["steps", "keys", "other", "mistakes"];
+  const DETAIL_KEYS = ["id", ...DETAIL_LISTS, "safety"];
+  const REQUIRED = ["id", "name", "stage", "group", "kind", "tier", "pose", "desc"];
+  const ID_RE = /^[a-z0-9]+(-[a-z0-9]+)*(\.[a-z0-9]+(-[a-z0-9]+)*)*$/;
+  const MAX_ERRORS_SHOWN = 60;
+
+  const MMA = {
+    vocab: { POSTURES, FACINGS, CONTACTS, KINDS },
+    raw: { stages: [], nodes: [], edges: [], details: [] },
+    fatalMessages: [],
+
+    // MMA.load("stages", [...]) | MMA.load("nodes", {defaults}, [...]) | MMA.load("details", [...]) | MMA.load("edges", [...])
+    load(kind, a, b) {
+      if (!(kind in MMA.raw)) MMA.fatal(`MMA.load: unknown kind "${kind}"`);
+      if (kind === "nodes") {
+        if (a === null || typeof a !== "object" || Array.isArray(a) || !Array.isArray(b)) MMA.fatal('MMA.load("nodes", defaults, list): expected an object then an array');
+        for (const n of b) {
+          const node = { ...a, ...n };
+          // A nested node takes its pose from its parent (see build), not from the block default, unless it states its own.
+          if (typeof n.id === "string" && n.id.includes(".") && n.pose === undefined) delete node.pose;
+          MMA.raw.nodes.push(node);
+        }
+      } else {
+        if (!Array.isArray(a)) MMA.fatal(`MMA.load("${kind}", list): expected an array`);
+        MMA.raw[kind].push(...a);
+      }
+    },
+
+    showFatal(msg) {
+      MMA.fatalMessages.push(msg);
+      if (typeof document === "undefined") return;
+      let el = document.getElementById("fatal");
+      if (!el) {
+        el = document.createElement("div");
+        el.id = "fatal";
+        const h = document.createElement("h1");
+        h.textContent = "MMA fight graph cannot start";
+        el.append(h);
+        document.body.append(el);
+      }
+      el.append(document.createTextNode(msg + "\n\n"));
+    },
+
+    fatal(msg) {
+      MMA.showFatal(msg);
+      const err = new Error(msg);
+      err.mmaShown = true;
+      throw err;
+    },
+
+    build() {
+      const errs = [];
+      const stages = MMA.raw.stages;
+      if (!stages.length) errs.push("no stages loaded");
+      const stageById = new Map();
+      for (const s of stages) {
+        for (const k of ["id", "name", "color", "desc", "groups"]) if (s[k] === undefined) errs.push(`stage "${s.id}": missing "${k}"`);
+        if (stageById.has(s.id)) errs.push(`duplicate stage id "${s.id}"`);
+        stageById.set(s.id, s);
+      }
+
+      // Pose of a nested node without its own: the parent's pose, seen from the other fighter's side for a response
+      // (postures exchanged, facing reversed), unchanged for a same-fighter continuation.
+      const rawById = new Map(MMA.raw.nodes.map(n => [n.id, n]));
+      const inheritedPose = n => {
+        if (n.pose !== undefined) return n.pose;
+        const cut = typeof n.id === "string" ? n.id.lastIndexOf(".") : -1;
+        const parent = cut === -1 ? undefined : rawById.get(n.id.slice(0, cut));
+        const parentPose = parent && inheritedPose(parent);
+        if (parentPose === undefined) return undefined; // reported below as a missing parent or a missing pose
+        if (n.same) return parentPose;
+        const [s, o, facing, contact] = String(parentPose).split("/");
+        return [o, s, REVERSE_FACING[facing] ?? facing, contact].join("/");
+      };
+      for (const n of MMA.raw.nodes) { const pose = inheritedPose(n); if (pose !== undefined) n.pose = pose; }
+
+      const byId = new Map();
+      MMA.raw.nodes.forEach((n, i) => {
+        const where = `node #${i + 1} "${n.id}"`;
+        for (const k of Object.keys(n)) if (!NODE_KEYS.includes(k)) errs.push(`${where}: unknown field "${k}"`);
+        for (const k of REQUIRED) if (n[k] === undefined || n[k] === "") errs.push(`${where}: missing "${k}"`);
+        if (typeof n.id !== "string" || !ID_RE.test(n.id)) { errs.push(`${where}: bad id (kebab-case segments separated by dots)`); return; }
+        if (byId.has(n.id)) errs.push(`${where}: duplicate id`);
+        byId.set(n.id, n);
+        const stage = stageById.get(n.stage);
+        if (!stage) errs.push(`${where}: unknown stage "${n.stage}"`);
+        else if (!stage.groups.some(g => g.id === n.group)) errs.push(`${where}: group "${n.group}" is not in stage "${n.stage}"`);
+        if (!KINDS.includes(n.kind)) errs.push(`${where}: unknown kind "${n.kind}"`);
+        if (![1, 2, 3].includes(n.tier)) errs.push(`${where}: tier must be 1, 2 or 3`);
+        const pose = String(n.pose).split("/");
+        if (pose.length !== 4 || !POSTURES.includes(pose[0]) || !POSTURES.includes(pose[1]) || !FACINGS.includes(pose[2]) || !CONTACTS.includes(pose[3])) errs.push(`${where}: bad pose "${n.pose}" (posture/posture/facing/contact)`);
+        if (n.aliases !== undefined && !(Array.isArray(n.aliases) && n.aliases.every(a => typeof a === "string" && a !== ""))) errs.push(`${where}: aliases must be a list of strings`);
+        if (n.symmetric !== undefined && n.symmetric !== true) errs.push(`${where}: symmetric may only be true`);
+        if (n.same !== undefined && (n.same !== true || !n.id.includes("."))) errs.push(`${where}: same may only be true, and only on a nested node`);
+        if (typeof n.desc === "string") {
+          const hasS = n.desc.includes("{S}"), hasO = n.desc.includes("{O}");
+          if (n.symmetric && (hasS || hasO)) errs.push(`${where}: symmetric node must not use {S}/{O}`);
+          if (!n.symmetric && !hasS) errs.push(`${where}: desc must mention {S}`);
+        }
+      });
+      for (const n of byId.values()) {
+        const cut = n.id.lastIndexOf(".");
+        if (cut === -1) continue;
+        const parent = byId.get(n.id.slice(0, cut));
+        if (!parent) errs.push(`node "${n.id}": parent "${n.id.slice(0, cut)}" does not exist`);
+        else if (parent.stage !== n.stage || parent.group !== n.group) errs.push(`node "${n.id}": must be in the same stage and group as its parent`);
+      }
+      const isText = t => typeof t === "string" && t.trim() !== "";
+      const detailsById = new Map();
+      MMA.raw.details.forEach((d, i) => {
+        if (d === null || typeof d !== "object" || Array.isArray(d)) { errs.push(`details #${i + 1}: must be an object`); return; }
+        const where = `details #${i + 1} "${d.id}"`;
+        for (const k of Object.keys(d)) if (!DETAIL_KEYS.includes(k)) errs.push(`${where}: unknown field "${k}"`);
+        const node = byId.get(d.id);
+        if (!node) errs.push(`${where}: no node has this id`);
+        if (detailsById.has(d.id)) errs.push(`${where}: this node already has details`);
+        detailsById.set(d.id, d);
+        for (const k of DETAIL_LISTS) if (d[k] !== undefined && !(Array.isArray(d[k]) && d[k].length && d[k].every(isText))) errs.push(`${where}: "${k}" must be a non-empty list of non-empty strings`);
+        if (d.safety !== undefined && !isText(d.safety)) errs.push(`${where}: "safety" must be a non-empty string`);
+        if (!DETAIL_LISTS.some(k => d[k] !== undefined)) errs.push(`${where}: needs at least one of ${DETAIL_LISTS.join(", ")}`);
+        if (node && node.symmetric && d.other !== undefined) errs.push(`${where}: a symmetric node has no "other" side`);
+        if (/\{[SO]\}/.test(JSON.stringify(d))) errs.push(`${where}: details are written as "you" and "they", not {S}/{O}`);
+      });
+      if (errs.length) {
+        const shown = errs.slice(0, MAX_ERRORS_SHOWN).join("\n");
+        MMA.fatal(`${errs.length} data error(s):\n${shown}${errs.length > MAX_ERRORS_SHOWN ? `\n… and ${errs.length - MAX_ERRORS_SHOWN} more` : ""}`);
+      }
+
+      const nodes = MMA.raw.nodes.map(n => ({ aliases: [], symmetric: false, same: false, legal: null, ...n, details: detailsById.get(n.id) ?? null, children: [], parent: null }));
+      const built = new Map(nodes.map(n => [n.id, n]));
+      for (const n of nodes) {
+        const cut = n.id.lastIndexOf(".");
+        if (cut !== -1) { n.parent = built.get(n.id.slice(0, cut)); n.parent.children.push(n); }
+        n.search = [n.name, ...n.aliases, n.id].join(" ").toLowerCase();
+        n.descLower = n.desc.toLowerCase();
+        n.detailsLower = n.details ? [...DETAIL_LISTS.flatMap(k => n.details[k] ?? []), n.details.safety ?? ""].join("\n").toLowerCase() : "";
+      }
+      // A nested node is done by the other fighter (a response) unless it says same:true (a finish or later stage by the same fighter).
+      // otherSide = its {S} is the opposite fighter from the {S} of the family's top-level node.
+      const otherSide = n => n.parent ? otherSide(n.parent) !== !n.same : false;
+      for (const n of nodes) { let r = n; while (r.parent) r = r.parent; n.root = r; n.otherSide = otherSide(n); }
+      const outStages = stages.map(s => ({
+        ...s,
+        count: nodes.filter(n => n.stage === s.id).length,
+        groups: s.groups.map(g => ({ ...g, roots: nodes.filter(n => n.stage === s.id && n.group === g.id && !n.parent), count: nodes.filter(n => n.stage === s.id && n.group === g.id).length })),
+      }));
+      return { stages: outStages, nodes, byId: built, mirrored: nodes.reduce((sum, n) => sum + (n.symmetric ? 1 : 2), 0), withDetails: detailsById.size };
+    },
+  };
+  root.MMA = MMA;
+
+  if (typeof window !== "undefined") {
+    // Capture phase: also receives load failures of <script> elements, which do not bubble.
+    window.addEventListener("error", e => {
+      if (e.error && e.error.mmaShown) return;
+      if (e.target && e.target.tagName === "SCRIPT") MMA.showFatal(`Cannot load ${e.target.src}`);
+      else MMA.showFatal(`${e.message}\n  at ${e.filename}:${e.lineno}:${e.colno}`);
+    }, true);
+  }
+})(typeof window !== "undefined" ? window : globalThis);
+</script>
+
+<script src="data/stages.js"></script>
+<script src="data/nodes-striking-base.js"></script>
+<script src="data/nodes-striking-punches.js"></script>
+<script src="data/nodes-striking-kicks.js"></script>
+<script src="data/nodes-clinch.js"></script>
+<script src="data/nodes-takedown.js"></script>
+<script src="data/nodes-ground-positions.js"></script>
+<script src="data/nodes-ground-actions.js"></script>
+<script src="data/nodes-submission-chokes.js"></script>
+<script src="data/nodes-submission-joints.js"></script>
+<script src="data/nodes-meta.js"></script>
+<script src="data/details-striking.js"></script>
+<script src="data/details-clinch.js"></script>
+<script src="data/details-takedown.js"></script>
+<script src="data/details-ground-positions.js"></script>
+<script src="data/details-ground-actions.js"></script>
+<script src="data/details-submission-chokes.js"></script>
+<script src="data/details-submission-joints.js"></script>
+<script src="data/details-meta.js"></script>
+
+<script src="https://cdn.jsdelivr.net/npm/vue@3.5.20/dist/vue.global.prod.js" integrity="sha384-ODAJhfFggRbMJyCBO7Bl3jNubbJPZNyf8LLdLLx7udz++bNbe4+mJLPOzRcsMY4r" crossorigin="anonymous"></script>
+
+<script type="text/x-template" id="tpl-app">
+  <header class="bar">
+    <div class="bar-row">
+      <h1>MMA fight graph</h1>
+      <span class="stats">{{ shownCount }} / {{ model.nodes.length }} nodes listed · {{ model.withDetails }} with a how-to · {{ model.mirrored }} on the graph once every non-symmetric node has its Red and Blue copy</span>
+    </div>
+    <div class="bar-row">
+      <input type="search" v-model.trim="ui.q" placeholder="Search name, alias, id…" autofocus>
+      <label><input type="checkbox" v-model="ui.inDesc"> also in descriptions and how-tos</label>
+      <span class="sep"></span>
+      <label v-for="t in [1, 2, 3]" :key="t" :title="tierTitle[t]"><input type="checkbox" v-model="ui.tiers[t]"> tier {{ t }}</label>
+      <span class="sep"></span>
+      <label v-for="k in kinds" :key="k" class="legend"><input type="checkbox" v-model="ui.kindOn[k]"> <span class="kind" :class="'k-' + k"></span> {{ k }}</label>
+      <span class="sep"></span>
+      <label title="Hide responses, later stages and finishes nested under a node"><input type="checkbox" v-model="ui.rootsOnly"> top level only</label>
+      <label title="List only the nodes that have an extended description"><input type="checkbox" v-model="ui.howOnly"> with how-to only</label>
+      <label title="Show every extended description without clicking the node"><input type="checkbox" v-model="ui.allOpen"> how-tos open</label>
+      <button @click="ui.swap = !ui.swap" title="Each node is written once for a subject fighter. On the graph it exists once with Red as subject and once with Blue.">subject: <b :class="ui.swap ? 'blue' : 'red'">{{ ui.swap ? "Blue" : "Red" }}</b> ⇄</button>
+    </div>
+    <nav class="bar-row stages">
+      <a v-for="s in model.stages" :key="s.id" :href="'#stage-' + s.id" :style="{ '--c': s.color }">{{ s.name }} <small>{{ stageShown[s.id] }}</small></a>
+    </nav>
+  </header>
+  <main>
+    <section v-for="s in model.stages" :key="s.id" :id="'stage-' + s.id" class="stage" :style="{ '--c': s.color }">
+      <h2>{{ s.name }} <small>{{ stageShown[s.id] }} / {{ s.count }}</small></h2>
+      <p class="stage-desc">{{ s.desc }}</p>
+      <template v-for="g in s.groups" :key="g.id">
+        <div class="group" v-if="g.roots.some(n => vis[n.id].show)">
+          <h3>{{ g.name }} <small>{{ g.count }}</small></h3>
+          <node-row v-for="n in g.roots" :key="n.id" :node="n"></node-row>
+        </div>
+      </template>
+      <p v-if="!stageShown[s.id]" class="empty">Nothing in this stage matches the filters.</p>
+    </section>
+  </main>
+</script>
+
+<script type="text/x-template" id="tpl-node">
+  <div v-if="vis[node.id].show" class="node" :class="{ dim: !vis[node.id].self }" :id="'n-' + node.id">
+    <div class="head" @click="ui.open[node.id] = !ui.open[node.id]">
+      <span class="kind" :class="'k-' + node.kind" :title="node.kind"></span>
+      <span class="name">{{ node.name }}</span>
+      <span class="tier" :class="'t' + node.tier" :title="tierTitle[node.tier]">T{{ node.tier }}</span>
+      <span v-if="node.symmetric" class="tag" title="Identical for both fighters: one node on the graph">symmetric</span>
+      <span v-if="node.legal" class="tag warn">rules</span>
+      <span v-if="node.details" class="tag how" title="Has an extended description: click to open">how-to</span>
+      <span v-if="node.aliases.length" class="aka">aka {{ node.aliases.join(" · ") }}</span>
+    </div>
+    <div class="desc" v-html="descHtml"></div>
+    <div v-if="ui.open[node.id] || (ui.allOpen && node.details)" class="more">
+      <div v-if="node.legal" class="legal">⚠ {{ node.legal }}</div>
+      <div v-if="node.details" class="details">
+        <p v-if="!node.symmetric" class="voice" v-html="voiceHtml"></p>
+        <template v-for="sec in detailSections" :key="sec.key">
+          <h4 v-html="sec.title"></h4>
+          <ol v-if="sec.key === 'steps'"><li v-for="(t, i) in sec.items" :key="i">{{ t }}</li></ol>
+          <ul v-else><li v-for="(t, i) in sec.items" :key="i">{{ t }}</li></ul>
+        </template>
+        <p v-if="node.details.safety" class="safety">⚠ Training safety: {{ node.details.safety }}</p>
+      </div>
+      <div class="meta">
+        <code>{{ node.id }}</code>
+        <span v-if="relation">{{ relation }}</span>
+        <span>{{ poseText }}</span>
+        <a :href="youtube" target="_blank" rel="noopener noreferrer">YouTube search ↗</a>
+      </div>
+    </div>
+    <div v-if="node.children.length && !ui.rootsOnly" class="children">
+      <node-row v-for="c in node.children" :key="c.id" :node="c"></node-row>
+    </div>
+  </div>
+</script>
+
+<script>
+"use strict";
+(function () {
+  if (MMA.fatalMessages.length) return; // already on screen; nothing sensible to render
+
+  const { createApp, reactive, computed } = Vue;
+  const model = MMA.build();
+
+  // index.html?q=kimura opens with the search filled in; &open=kimura,kimura.finish also opens those nodes.
+  const params = new URLSearchParams(location.search);
+  const openIds = (params.get("open") ?? "").split(",").filter(id => id !== "");
+  const unknownOpen = openIds.filter(id => !model.byId.has(id));
+  if (unknownOpen.length) MMA.fatal(`?open= names unknown node id(s): ${unknownOpen.join(", ")}`);
+
+  const ui = reactive({
+    q: params.get("q") ?? "",
+    inDesc: false, rootsOnly: false, howOnly: false, allOpen: false, swap: false,
+    tiers: { 1: true, 2: true, 3: true },
+    kindOn: { position: true, action: true, terminal: true },
+    open: Object.fromEntries(openIds.map(id => [id, true])),
+  });
+  const tierTitle = { 1: "Tier 1: fundamental, learn first", 2: "Tier 2: common", 3: "Tier 3: rare or exotic" };
+  const POSTURE_WORDS = { stand: "standing", crouch: "crouched / level changed", kneel: "kneeling", quad: "on all fours", sit: "seated", supine: "on the back", side: "on a side", prone: "chest down", invert: "inverted", air: "airborne" };
+  const FACING_WORDS = { front: "facing each other", behind: "subject behind the other", ahead: "other behind the subject", flank: "subject facing the other's side", flanked: "other facing the subject's side", ns: "head to feet", beside: "side by side" };
+  const CONTACT_WORDS = { out: "out of range", kick: "kicking range", punch: "punching range", clinch: "attached standing", attached: "attached", apart: "not touching" };
+
+  // A node is listed when it passes the filters itself, or when something nested under it does (then it is shown dimmed, for context).
+  const vis = computed(() => {
+    const q = ui.q.toLowerCase();
+    const out = {};
+    const walk = (n, parentMatched) => {
+      const textOk = q === "" || parentMatched || n.search.includes(q) || (ui.inDesc && (n.descLower.includes(q) || n.detailsLower.includes(q)));
+      const self = textOk && ui.tiers[n.tier] && ui.kindOn[n.kind] && (!ui.howOnly || n.details !== null);
+      let below = false;
+      for (const c of n.children) {
+        if (ui.rootsOnly) markHidden(c);
+        else if (walk(c, q !== "" && textOk)) below = true;
+      }
+      out[n.id] = { self, show: self || below };
+      return out[n.id].show;
+    };
+    const markHidden = n => { out[n.id] = { self: false, show: false }; n.children.forEach(markHidden); };
+    for (const n of model.nodes) if (!n.parent) walk(n, false);
+    return out;
+  });
+  const stageShown = computed(() => Object.fromEntries(model.stages.map(s => [s.id, model.nodes.filter(n => n.stage === s.id && vis.value[n.id].self).length])));
+  const shownCount = computed(() => model.nodes.filter(n => vis.value[n.id].self).length);
+
+  const escapeHtml = s => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  // Red is the subject of every top-level node (Blue after the swap button); a nested response is written from the other fighter's side.
+  const fighter = (isSubject, otherSide) => ((isSubject !== otherSide) !== ui.swap) ? '<b class="red">Red</b>' : '<b class="blue">Blue</b>';
+
+  const NodeRow = {
+    name: "node-row",
+    props: { node: { type: Object, required: true } },
+    template: "#tpl-node",
+    setup(props) {
+      const n = props.node;
+      const descHtml = computed(() => escapeHtml(n.desc).replaceAll("{S}", fighter(true, n.otherSide)).replaceAll("{O}", fighter(false, n.otherSide)));
+      const relation = !n.parent ? null : n.same ? "continues the node above, same fighter" : "response by the other fighter";
+      const [ps, po, facing, contact] = n.pose.split("/");
+      const poseText = n.symmetric
+        ? `both ${POSTURE_WORDS[ps]} · ${FACING_WORDS[facing]} · ${CONTACT_WORDS[contact]}`
+        : `subject ${POSTURE_WORDS[ps]} · other ${POSTURE_WORDS[po]} · ${FACING_WORDS[facing]} · ${CONTACT_WORDS[contact]}`;
+      const query = (n.root === n ? n.name : `${n.root.name} ${n.name}`) + " MMA";
+      const youtube = "https://www.youtube.com/results?search_query=" + encodeURIComponent(query);
+      // Details are written to the node's subject ("you"); the "other" list is written to the other fighter.
+      const voiceHtml = computed(() => `Written to ${fighter(true, n.otherSide)}: “you” is ${fighter(true, n.otherSide)}, “they” is ${fighter(false, n.otherSide)}.`);
+      const detailSections = computed(() => {
+        if (!n.details) return [];
+        const S = fighter(true, n.otherSide), O = fighter(false, n.otherSide);
+        const titles = n.symmetric
+          ? { steps: "How to do it", keys: "For both fighters", mistakes: "Common mistakes" }
+          : n.kind === "position"
+            ? { steps: `How ${S} gets and keeps it`, keys: `What ${S} wants`, other: `What ${O} wants (here “you” is ${O})`, mistakes: `${S}'s common mistakes` }
+            : { steps: `How ${S} does it`, keys: "What makes it work", other: `${O}'s side (here “you” is ${O})`, mistakes: "Common mistakes" };
+        return ["steps", "keys", "other", "mistakes"].filter(k => n.details[k]).map(k => ({ key: k, title: titles[k], items: n.details[k] }));
+      });
+      return { ui, vis, tierTitle, descHtml, relation, poseText, youtube, voiceHtml, detailSections };
+    },
+  };
+
+  const app = createApp({
+    template: "#tpl-app",
+    setup() { return { model, ui, vis, stageShown, shownCount, tierTitle, kinds: MMA.vocab.KINDS }; },
+  });
+  app.component("node-row", NodeRow);
+  app.config.errorHandler = (err) => {
+    MMA.showFatal(String(err && err.stack || err));
+    if (err && typeof err === "object") err.mmaShown = true; // already on screen: keep the window error listener from printing it twice
+    throw err;
+  };
+  app.mount("#app");
+  document.getElementById("app").removeAttribute("v-cloak");
+})();
+</script>
+</body>
+</html>
